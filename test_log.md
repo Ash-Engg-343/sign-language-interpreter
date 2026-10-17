@@ -20,10 +20,10 @@ Script: predict.py, webcam, one hand.
 
 | # | Pose I made | Expected | Distance / position | Screen showed | Result |
 |---|---|---|---|---|---|
-| 9 | 1 finger up (index) | other | Medium, centre | | |
-| 10 | 2 fingers up (peace sign) | other | Medium, centre | | |
-| 11 | Plain fist, thumb not along side | other | Medium, centre | | |
-| 12 | Open hand, fingers spread | other | Close, left side | | |
+| 9 | 1 finger up (index) | other | Medium, centre | other | As expected |
+| 10 | 2 fingers up (peace sign) | other | Medium, centre | other | As expected |
+| 11 | Plain fist | other | Medium, centre | other | As expected |
+| 12 | Open hand, fingers spread | other | Close, left side | Not yet tested | Not yet tested |
 
 ## Test 3: Unseen pose confidence
 
