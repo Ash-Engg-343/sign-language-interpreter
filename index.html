@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign language letter recognizer</title>
+<style>
+  :root { --paper: #EEF2F1; --card: #FFFFFF; --ink: #1B2A2F; --muted: #55656B; --rule: #C7D3D3; --teal: #0F6B66; --brick: #9A3B24; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; font-size: 18px; line-height: 1.6; }
+  main { max-width: 900px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1, h2 { font-family: Georgia, serif; font-weight: 600; line-height: 1.15; margin: 0; }
+  h1 { font-size: clamp(2.1rem, 5vw, 3rem); }
+  h2 { font-size: 1.7rem; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--rule); }
+  p { margin: 0.9em 0; max-width: 68ch; }
+  a { color: var(--teal); }
+  .lede { font-size: 1.2rem; color: var(--muted); max-width: 56ch; }
+  .demo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; margin-top: 32px; align-items: start; }
+  .stage { position: relative; background: #0C1517; border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; border: 1px solid var(--rule); }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .stage .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9FB3B6; text-align: center; padding: 24px; }
+  .readout { background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 20px; }
+  .label { font-family: Georgia, serif; font-size: 3.6rem; font-weight: 600; line-height: 1; margin: 0; min-height: 1em; }
+  .conf { color: var(--muted); margin: 6px 0 16px; min-height: 1.6em; }
+  .bar-row { display: grid; grid-template-columns: 70px 1fr 48px; gap: 10px; align-items: center; margin: 8px 0; }
+  .bar-name { font-weight: 600; }
+  .bar-track { height: 10px; background: #E3EAEA; border-radius: 5px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; width: 0; background: var(--teal); transition: width 0.12s linear; }
+  .bar-pct { text-align: right; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
+  button { font: inherit; font-weight: 600; background: var(--teal); color: #fff; border: 0; padding: 10px 18px; border-radius: 4px; cursor: pointer; }
+  button:disabled { background: #8AA6A4; cursor: default; }
+  .status { color: var(--muted); font-size: 0.95rem; margin: 12px 0 0; }
+  .note { font-size: 0.95rem; color: var(--muted); margin-top: 16px; }
+  @media (max-width: 720px) { .demo { grid-template-columns: 1fr; } }
+  .table-wrap { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.98rem; background: var(--card); }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; border-bottom: 2px solid var(--ink); }
+  td.wrong { color: var(--brick); font-weight: 600; }
+  td.pending { color: var(--muted); font-style: italic; }
+  ol.steps { padding-left: 1.3em; }
+  ol.steps li { margin: 0.6em 0; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--card); border: 1px solid var(--rule); border-radius: 4px; padding: 14px 16px; overflow-x: auto; }
+  footer { margin-top: 72px; font-size: 0.92rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Sign language letter recognizer</h1>
+  <p class="lede">Show the webcam a hand sign. The model reads the shape of your hand and predicts the letter. It recognizes A and B, and labels any other shape as "other".</p>
+</header>
+
+<section class="demo" aria-label="Live recognizer">
+  <div>
+    <div class="stage">
+      <video id="cam" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="placeholder" id="placeholder">Press Start, then allow camera access.</div>
+    </div>
+    <div class="controls">
+      <button id="start" type="button">Start camera</button>
+      <label><input id="unsure" type="checkbox" checked> Show "unsure" below 90%</label>
+    </div>
+    <p class="status" id="status" role="status">Not started.</p>
+  </div>
+  <aside class="readout" aria-live="polite">
+    <p class="label" id="label">–</p>
+    <p class="conf" id="conf"></p>
+    <div id="bars"></div>
+    <p class="note">Runs in your browser. Your video stays on your computer.</p>
+  </aside>
+</section>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li><strong>Track the hand.</strong> MediaPipe finds 21 points on the hand in each frame.</li>
+  <li><strong>Normalize.</strong> The points are moved so the wrist is at the origin and scaled by the wrist-to-knuckle distance. The model then reads hand shape, not hand size or position.</li>
+  <li><strong>Classify.</strong> A small neural network (42 inputs, two hidden layers of 64, three outputs) gives a probability for A, B and other.</li>
+  <li><strong>Show.</strong> The most likely label and its confidence appear next to the video.</li>
+</ol>
+
+<h2>Results so far</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Test</th><th>Condition</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Distance, before normalization</td><td>A and B at different distances</td><td class="wrong">The prediction changed with distance.</td></tr>
+    <tr><td>Distance, after normalization</td><td>A and B at close, medium and far</td><td class="pending">Pending</td></tr>
+    <tr><td>Unseen pose, before "other" class</td><td>Index finger up</td><td class="wrong">Read as B (100%). Wrong.</td></tr>
+    <tr><td>Unseen pose, before "other" class</td><td>Open hand, fingers spread</td><td class="wrong">Read as B (94%). Wrong.</td></tr>
+    <tr><td>Unseen poses, with "other" class</td><td>1 finger, 2 fingers, plain fist</td><td>Read as other, as expected.</td></tr>
+    <tr><td>Known signs, live</td><td>A and B at several distances</td><td class="pending">Pending</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Limits</h2>
+<ul>
+  <li>Two letters plus a catch-all class. Any other hand shape is labelled "other", not understood.</li>
+  <li>One signer and one recording session. Accuracy on other people is unknown.</li>
+  <li>Hand shape only. Static signs, one frame at a time.</li>
+</ul>
+
+<h2>Planned next</h2>
+<p>Speech to sign: convert speech to text with Whisper, then show each letter as its fingerspelled sign. This is not built yet.</p>
+
+<h2>Run it locally</h2>
+<pre>python export_weights.py
+python -m http.server 8000 --directory docs</pre>
+<p>Then open <code>http://localhost:8000</code> in Chrome or Edge. The camera only works on localhost or an https address. The model file downloads automatically from Google.</p>
+
+<footer>
+  Ashmit Verma · B.Tech (CSE), SENSE, VIT Chennai · MDP Review 3. Repository: github.com/Ash-Engg-343/sign-language-interpreter
+</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
